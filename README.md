@@ -47,7 +47,7 @@ Parsa Vahidi*, Omid G. Sani*, Maryam M. Shanechi. *Modeling and dissociation of 
 ## PSID with filtering and smoothing
 For the derivation of PSID with filtering and smoothing and simulation/neural data results see the paper below.
 
-Omid G. Sani*, Mohammad Hosseini*, Trisha Jha*, Maryam M. Shanechi. *Preferential dynamic modeling with forward-backward smoothing*. Preprint: https://openreview.net/pdf?id=vFZhylvjKq
+Omid G. Sani*, Mohammad Hosseini*, Trisha Jha*, Maryam M. Shanechi. *Preferential dynamic modeling with forward-backward smoothing*. NeurIPS (2026). https://openreview.net/pdf?id=vFZhylvjKq
 
 Reproduction scripts for the key simulation results are in [paper/](https://github.com/ShanechiLab/PyPSID/blob/main/paper/README.md).
 
@@ -72,16 +72,26 @@ The main interfaces for the Python implementation are:
 - For PSID (functional API): [source/PSID/PSID.py](https://github.com/ShanechiLab/PyPSID/blob/main/source/PSID/PSID.py) -> the `PSID` function.
 - For IPSID (with external inputs): [source/PSID/IPSID.py](https://github.com/ShanechiLab/PyPSID/blob/main/source/PSID/IPSID.py) -> the `IPSID` function.
 
-A complete usage guide is available in the docstrings of each class/function. The following shows example use cases:
+A complete usage guide is available in the docstrings of each class/function. Out of the box, `PSIDModel` automatically selects any omitted hyperparameters (`i`, and optionally `nx` / `n1`) via inner cross-validation using `default_inference`:
 ```python
-# PSIDModel API (supports prediction, filtering, smoothing, and hyperparameter search)
-idSys = PSID.PSIDModel(nx, n1, i)
+# Out-of-the-box PSID with automatic inner-CV horizon selection (causal prediction):
+idSys = PSID.PSIDModel(nx, n1)
 idSys.fit(y, z)
 
-# Functional PSID API (returns an LSSM object)
-idSys = PSID.PSID(y, z, nx, n1, i)
+# Or for forward-backward smoothing (or causal filtering with default_inference='filtering'):
+idSys = PSID.PSIDModel(nx, n1, default_inference='smoothing')
+idSys.fit(y, z)
 
-# IPSID (when modeling the effect of an external input u is also of interest)
+# Or omit nx and n1 as well to select all hyperparameters via inner CV:
+# idSys = PSID.PSIDModel(default_inference='smoothing')
+# idSys.fit(y, z)
+
+# Or specify horizon i directly (skips inner CV), or pass external input u (IPSID):
+# idSys = PSID.PSIDModel(nx, n1, i)
+# idSys.fit(y, z, U=u)
+
+# Functional APIs (fixed hyperparameters, return an LSSM object directly):
+idSys = PSID.PSID(y, z, nx, n1, i)
 idSys = PSID.IPSID(y, z, u, nx, n1, i)
 ```
 Inputs:
@@ -89,7 +99,8 @@ Inputs:
 - IPSID also takes `u` as an input, which is a time x dimension matrix containing the measured external input data.
 - `nx` is the total number of latent states to be identified.
 - `n1` is the number of states that are going to be dedicated to behaviorally relevant dynamics.
-- `i` is the subspace horizon used for modeling (or `[iY, iZ]` / separate `iY`, `iZ` in `PSIDModel`). In `PSIDModel`, omitting `nx`, `n1`, or `i` triggers automatic inner cross-validation search.
+- `i` is the subspace horizon used for modeling (or `[iY, iZ]` / separate `iY`, `iZ` in `PSIDModel`). Omitting `i` (or `nx`, `n1`) in `PSIDModel` triggers automatic inner cross-validation search (configurable via `hyper_param_settings`).
+- `default_inference` (in `PSIDModel`): `'prediction'` (default, $\hat{z}_{k|k-1}$), `'filtering'` ($\hat{z}_{k|k}$), or `'smoothing'` ($\hat{z}_{k|N}$, forward-backward smoothing). Controls both inner-CV evaluation during `fit` and the default mode of `predict`.
 
 Output:
 - `idSys`: a `PSIDModel` (or `LSSM` for `PSID.PSID` / `PSID.IPSID`) object containing all learned model parameters (`A`, `Cy`, `Cz`, etc.; accessible via `idSys.getLSSM()` on `PSIDModel`).
