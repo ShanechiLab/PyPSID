@@ -17,6 +17,7 @@
   - [IPSID](#ipsid-1)
 - [Change Log](#change-log)
 - [Licence](#licence)
+- [Star History](#star-history)
 
 # (I)PSID: (Input) Preferential subspace identification <br/> [Python implementation]
 
@@ -174,3 +175,6 @@ Copyright (c) 2020 University of Southern California
 See full notice in [LICENSE.md](https://github.com/ShanechiLab/PyPSID/blob/main/LICENSE.md)  
 Omid G. Sani, Parsa Vahidi and Maryam M. Shanechi  
 Shanechi Lab, University of Southern California
+
+# Star History
+[![Star History Chart](https://api.star-history.com/svg?repos=ShanechiLab/PyPSID&type=Date)](https://star-history.com/#ShanechiLab/PyPSID&Date)
