@@ -7,13 +7,11 @@ Shanechi Lab, University of Southern California
 A class for training PSID models
 """
 
+import concurrent.futures
 import logging
 import multiprocessing
 import os
-import sys
 import time
-
-sys.path.insert(0, os.path.dirname(__file__))
 
 import numpy as np
 
@@ -85,17 +83,21 @@ def trainAndEvalFold(
     Returns:
         dict: A dictionary containing the trained 'model' and performance 'perf'.
     """
-    if isinstance(Z, (list, tuple)):
-        ZTrain = [Z[idx] for idx in range(len(Z)) if idx in fold["train_inds"]]
+    if isinstance(Y, (list, tuple)):
         YTrain = [Y[idx] for idx in range(len(Y)) if idx in fold["train_inds"]]
+        ZTrain = (
+            [Z[idx] for idx in range(len(Z)) if idx in fold["train_inds"]]
+            if Z is not None
+            else None
+        )
         UTrain = (
             [U[idx] for idx in range(len(U)) if idx in fold["train_inds"]]
             if U is not None
             else None
         )
     else:
-        ZTrain = Z[fold["train_inds"], :]
         YTrain = Y[fold["train_inds"], :]
+        ZTrain = Z[fold["train_inds"], :] if Z is not None else None
         UTrain = U[fold["train_inds"], :] if U is not None else None
     try:
         model = PSIDModel(
@@ -105,9 +107,13 @@ def trainAndEvalFold(
             kwargs["time_first"] = True
         model.fit(YTrain, ZTrain, U=UTrain, enable_all_inference=False, **kwargs)
         model.verbose = False
-        if isinstance(Z, (list, tuple)):
-            ZTest = [Z[idx] for idx in range(len(Z)) if idx in fold["test_inds"]]
+        if isinstance(Y, (list, tuple)):
             YTest = [Y[idx] for idx in range(len(Y)) if idx in fold["test_inds"]]
+            ZTest = (
+                [Z[idx] for idx in range(len(Z)) if idx in fold["test_inds"]]
+                if Z is not None
+                else None
+            )
             UTest = (
                 [U[idx] for idx in range(len(U)) if idx in fold["test_inds"]]
                 if U is not None
@@ -115,13 +121,22 @@ def trainAndEvalFold(
             )
         else:
             YTest = Y[fold["test_inds"], :]
-            ZTest = Z[fold["test_inds"], :]
+            ZTest = Z[fold["test_inds"], :] if Z is not None else None
             UTest = U[fold["test_inds"], :] if U is not None else None
         allZp, allYp, allXp = model.predict(YTest, U=UTest)
 
         perf = {}
-        perf.update(evalPerformanceMetrics(ZTest, allZp, prefix="z"))
-        perf.update(evalPerformanceMetrics(YTest, allYp, prefix="y"))
+        if ZTest is not None and allZp is not None and len(allZp) > 0:
+            perf.update(
+                evalPerformanceMetrics(
+                    catIf(ZTest, axis=0), catIf(allZp, axis=0), prefix="z"
+                )
+            )
+        perf.update(
+            evalPerformanceMetrics(
+                catIf(YTest, axis=0), catIf(allYp, axis=0), prefix="y"
+            )
+        )
     except Exception as e:
         print(f"Error in fitting model: {e}")
         model = None
@@ -444,8 +459,11 @@ class PSIDModel:
 
         iY, iZ = self.get_horizons()
         if (iY is None and iZ is None) or self.n1 is None or self.nx is None:
+            YForHP = Y if time_first else transposeIf(Y)
+            ZForHP = (Z if time_first else transposeIf(Z)) if Z is not None else None
+            UForHP = (U if time_first else transposeIf(U)) if U is not None else None
             param_selected, param_sets, param_results, best_param_ind = (
-                self._find_hyper_params(Y, Z=Z, U=U, **kwargs)
+                self._find_hyper_params(YForHP, Z=ZForHP, U=UForHP, **kwargs)
             )
             self.param_selected = param_selected
             self.param_sets = param_sets
@@ -722,6 +740,8 @@ class PSIDModel:
                     np.round(10 ** np.linspace(np.log10(iZ_min), np.log10(iZ_max), 3))
                 ).astype(int)
         else:
+            nz = 0
+            n1_values = [0]
             iZ_values = [None]
 
         inference_options = [self.default_inference]
@@ -783,13 +803,12 @@ class PSIDModel:
             if num_processors < min_cpu_for_parallel:  # To run serially
                 results = [trainAndEvalCVedFromArgs(args) for args in argsAll]
             else:
-                # To run in parallel
-                pool = multiprocessing.Pool(
-                    processes=min(len(argsAll), num_processors - 1)
-                )  # use all but one of the available processors
-                results = pool.map(trainAndEvalCVedFromArgs, argsAll)
-                pool.close()
-                pool.join()
+                # Run in parallel using threads (NumPy/SciPy linear algebra releases
+                # the GIL, avoids copying Y/Z/U across processes, and works safely
+                # in top-level scripts and notebooks on spawn/forkserver platforms).
+                n_workers = min(len(argsAll), max(1, num_processors - 1))
+                with concurrent.futures.ThreadPoolExecutor(max_workers=n_workers) as pool:
+                    results = list(pool.map(trainAndEvalCVedFromArgs, argsAll))
 
             for param, fold_results in zip(param_sets, results):
                 if np.any([(fr["model"] is None) for fr in fold_results]):
@@ -803,8 +822,14 @@ class PSIDModel:
                     f"No parameter set yielded a valid result across nx_values={nx_values}"
                 )
             # Find the best hyperparameters
-            metrics = ["meanzCC", "meanyCC", "meanzR2", "meanyR2"]
+            metrics = (
+                ["meanzCC", "meanyCC", "meanzR2", "meanyR2"]
+                if Z is not None
+                else ["meanyCC", "meanyR2"]
+            )
             selection_criteria = self.hyper_param_settings["selection_criteria"]
+            if Z is None and selection_criteria not in metrics:
+                selection_criteria = "meanyR2"
             perfVals = {
                 metric: np.array(
                     [[fr["perf"][metric] for fr in r["results"]] for r in param_results]

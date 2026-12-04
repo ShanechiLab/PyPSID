@@ -68,12 +68,12 @@ def _fit_and_eval_ipsid(
 
     raw_err = evalSysId(
         model,
-        y_train,
-        z_train,
-        y_test,
-        z_test,
-        UTrain=u_train,
+        YTest=y_test,
+        ZTest=z_test,
+        YTrain=y_train,
+        ZTrain=z_train,
         UTest=u_test,
+        UTrain=u_train,
         trueSys=true_sys,
     )[0]
     param_errs = {

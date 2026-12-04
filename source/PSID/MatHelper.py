@@ -11,6 +11,11 @@ import h5py
 import numpy as np
 import scipy.io as sio
 
+try:
+    from scipy.io.matlab import mat_struct
+except ImportError:
+    from scipy.io.matlab.mio5_params import mat_struct
+
 
 def loadmat(file_path, variable_names=None):
     "Loads a mat file as a dictionary"
@@ -38,15 +43,15 @@ def _check_keys(d):
     todict is called to change them to nested dictionaries
     """
     for key in d:
-        if isinstance(d[key], sio.matlab.mio5_params.mat_struct):
+        if isinstance(d[key], mat_struct):
             d[key] = _todict(d[key])
         elif (
             isinstance(d[key], np.ndarray)
             and len(d[key]) > 0
-            and isinstance(d[key].item(0), sio.matlab.mio5_params.mat_struct)
+            and isinstance(d[key].item(0), mat_struct)
         ):
             for i in range(d[key].size):
-                if isinstance(d[key].item(i), sio.matlab.mio5_params.mat_struct):
+                if isinstance(d[key].item(i), mat_struct):
                     d[key].itemset(i, _todict(d[key].item(i)))
         else:
             pass
@@ -61,15 +66,15 @@ def _todict(matobj):
     d = {}
     for key in matobj._fieldnames:
         elem = matobj.__dict__[key]
-        if isinstance(elem, sio.matlab.mio5_params.mat_struct):
+        if isinstance(elem, mat_struct):
             d[key] = _todict(elem)
         elif (
             isinstance(elem, np.ndarray)
             and elem.size > 0
-            and isinstance(elem.item(0), sio.matlab.mio5_params.mat_struct)
+            and isinstance(elem.item(0), mat_struct)
         ):
             for i in range(elem.size):
-                if isinstance(elem.item(i), sio.matlab.mio5_params.mat_struct):
+                if isinstance(elem.item(i), mat_struct):
                     elem.itemset(i, _todict(elem.item(i)))
             d[key] = elem
         else:

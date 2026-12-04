@@ -123,9 +123,9 @@ Input:
 - `[For IPSID]` `u`: input time series (time x dimension)
 
 Outputs:
-- `zPred`: predicted/filtered/smoothed behavior (if any)
-- `yPred`: predicted/filtered/smoothed neural activity
-- `xPred`: extracted latent state
+- `zPred`: predicted, filtered, or smoothed behavior (depending on `default_inference`, if `z` was provided)
+- `yPred`: one-step-ahead predicted neural activity
+- `xPred`: extracted latent states
 
 ## Required preprocessing
 - Repeated data dimensions (e.g., two identical neurons) can cause issues for the learning. Remove repeated data dimensions as a preprocessing and repeat predictions as needed to reproduce prediction of repeated data dimensions. 

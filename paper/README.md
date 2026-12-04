@@ -4,7 +4,7 @@ This directory contains standalone scripts to reproduce the key PSID simulation 
 
 ## Quick check (~10–20 seconds)
 
-Runs 10 random linear systems across $N_{\text{train}} \in \{10^4, 10^5\}$:
+Requires `pyarrow` in addition to the core `PSID` dependencies (`pip install pyarrow`). Runs 10 random linear systems across $N_{\text{train}} \in \{10^4, 10^5\}$:
 
 ```bash
 python paper/reproduce_psid_smoothing_paper.py

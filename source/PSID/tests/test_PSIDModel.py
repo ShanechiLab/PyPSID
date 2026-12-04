@@ -587,6 +587,44 @@ class TestPSID(unittest.TestCase):
         for a, b in zip(outs, lssm_outs):
             np.testing.assert_allclose(a, b)
 
+        # 4) Trial-list inner CV, Z=None (NDM) tuning, and time_first=False tuning
+        for mode in ["prediction", "filtering", "smoothing"]:
+            m_tr_cv = PSIDModel(
+                nx=3,
+                default_inference=mode,
+                hyper_param_settings={
+                    "folds": 2,
+                    "n1_values": [1, 2],
+                    "iY_values": [4],
+                    "iZ_values": [4],
+                },
+            )
+            m_tr_cv.fit([y[:300], y[300:]], [z[:300], z[300:]])
+            self.assertIn(m_tr_cv.n1, (1, 2))
+
+        m_ndm_hp = PSIDModel(
+            hyper_param_settings={
+                "folds": 2,
+                "nx_values": [2, 3],
+                "iY_values": [4],
+            }
+        )
+        m_ndm_hp.fit(y)
+        self.assertIn(m_ndm_hp.nx, (2, 3))
+        self.assertEqual(m_ndm_hp.n1, 0)
+
+        m_tf_hp = PSIDModel(
+            nx=3,
+            hyper_param_settings={
+                "folds": 2,
+                "n1_values": [1, 2],
+                "iY_values": [4],
+                "iZ_values": [4],
+            },
+        )
+        m_tf_hp.fit(y.T, z.T, time_first=False)
+        self.assertIn(m_tf_hp.n1, (1, 2))
+
 
 if __name__ == "__main__":
     unittest.main()

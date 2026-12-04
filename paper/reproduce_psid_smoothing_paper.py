@@ -706,7 +706,8 @@ def _save_fig5_convergence(results, summary, output_dir):
             linewidth=0,
         )
 
-    ax.set_xlim(x_log[0], x_log[-1])
+    if len(x_log) > 1:
+        ax.set_xlim(x_log[0], x_log[-1])
     ax.set_xlabel("Log10 training samples")
     ax.set_ylabel("Log10 Normed Fro Err")
     ax.set_title(

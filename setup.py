@@ -36,11 +36,18 @@ setuptools.setup(
     url="https://github.com/ShanechiLab/PyPSID",
     packages=setuptools.find_packages(where="source"),
     package_dir={"": "source"},
-    package_data={"PSID": ["*.mat"]},
+    package_data={"PSID": ["example/*.mat"]},
     classifiers=[
         "Programming Language :: Python :: 3",
         "Operating System :: OS Independent",
     ],
     python_requires=">=3.10",
-    # install_requires=requirements,
+    install_requires=[
+        "numpy",
+        "scipy",
+        "scikit-learn",
+        "matplotlib",
+        "h5py",
+        "tqdm",
+    ],
 )
