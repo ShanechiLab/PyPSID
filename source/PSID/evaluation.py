@@ -410,17 +410,65 @@ def evalSysId(
             )
 
     if YTest is not None:
-        zPredTest, yPredTest, xPredTest = sId.predict(YTest)
-        perfD = {}
         steps_ahead = [1]
         if hasattr(sId, "steps_ahead") and sId.steps_ahead is not None:
-            steps_ahead = sId.steps_ahead
+            steps_ahead = (
+                [sId.steps_ahead]
+                if isinstance(sId.steps_ahead, int)
+                else list(sId.steps_ahead)
+            )
+        predict_kwargs = {}
+        if UTest is not None:
+            predict_kwargs["U"] = UTest
+        if useXFilt:
+            predict_kwargs["useXFilt"] = useXFilt
+        preds = sId.predict(YTest, **predict_kwargs)
+        n_steps = len(steps_ahead)
+        if n_steps == 1:
+            zPredTest, yPredTest, xPredTest = preds[:3]
+            zPredList, yPredList = [zPredTest], [yPredTest]
+        else:
+            zPredList = list(preds[:n_steps])
+            yPredList = list(preds[n_steps : 2 * n_steps])
+            xPredList = list(preds[2 * n_steps : 3 * n_steps])
+            zPredTest, yPredTest, xPredTest = zPredList, yPredList, xPredList
+
+        perfD = {}
         for saInd, step_ahead in enumerate(steps_ahead):
+            zPredThis = zPredList[saInd] if ZTest is not None else None
+            yPredThis = yPredList[saInd]
+            zTrueThis = ZTest
+            yTrueThis = YTest
+            if isinstance(yTrueThis, (list, tuple)):
+                if step_ahead > 1:
+                    if zPredThis is not None:
+                        zPredThis = [zp[: -(step_ahead - 1)] for zp in zPredThis]
+                    if yPredThis is not None:
+                        yPredThis = [yp[: -(step_ahead - 1)] for yp in yPredThis]
+                    if zTrueThis is not None:
+                        zTrueThis = [zt[step_ahead - 1 :] for zt in zTrueThis]
+                    yTrueThis = [yt[step_ahead - 1 :] for yt in yTrueThis]
+                if zPredThis is not None:
+                    zPredThis = np.concatenate(zPredThis, axis=0)
+                if yPredThis is not None:
+                    yPredThis = np.concatenate(yPredThis, axis=0)
+                if zTrueThis is not None:
+                    zTrueThis = np.concatenate(zTrueThis, axis=0)
+                yTrueThis = np.concatenate(yTrueThis, axis=0)
+            elif step_ahead > 1:
+                if zPredThis is not None:
+                    zPredThis = zPredThis[: -(step_ahead - 1)]
+                if yPredThis is not None:
+                    yPredThis = yPredThis[: -(step_ahead - 1)]
+                if zTrueThis is not None:
+                    zTrueThis = zTrueThis[step_ahead - 1 :]
+                yTrueThis = yTrueThis[step_ahead - 1 :]
+
             perfDThis = evaluateDecoding(
-                ZTest=ZTest,
-                zPredTest=zPredTest[saInd],
-                YTest=YTest,
-                yPredTest=yPredTest[saInd],
+                ZTest=zTrueThis,
+                zPredTest=zPredThis,
+                YTest=yTrueThis,
+                yPredTest=yPredThis,
                 YType=YType,
                 ZType=ZType,
                 missing_marker=missing_marker,
