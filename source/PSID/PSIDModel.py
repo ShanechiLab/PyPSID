@@ -210,7 +210,7 @@ def updateFilteringParam(model, YRes, ZRes, iZ, *args, **kwargs):
                 y_hanks.append(y_h)
             if len(z_hanks) == 0:
                 raise ValueError(
-                    f"No trial is long enough (length >= {iZ}) to fit filtering gain."
+                    f"No trial is long enough (length >= {2 * iZ}) to fit filtering gain."
                 )
             ZHank = np.concatenate(z_hanks, axis=0)
             YHank = np.concatenate(y_hanks, axis=0)
@@ -799,12 +799,10 @@ class PSIDModel:
                     continue
                 param_results.append({"param": param, "results": fold_results})
             if len(param_results) == 0:
-                raise (
-                    Exception(
-                        f"Skipping nx={nx}, since no parameter set yielded a result"
-                    )
+                raise Exception(
+                    f"No parameter set yielded a valid result across nx_values={nx_values}"
                 )
-            # Find the best n1
+            # Find the best hyperparameters
             metrics = ["meanzCC", "meanyCC", "meanzR2", "meanyR2"]
             selection_criteria = self.hyper_param_settings["selection_criteria"]
             perfVals = {
@@ -824,13 +822,19 @@ class PSIDModel:
                 ]
             )
             logger.info(
-                f"nx={nx} => Best parameters were: {param_selected} ({perfStr})"
+                f"nx_values={nx_values} => Best parameters were: {param_selected} ({perfStr})"
             )
-        else:
+        elif len(param_sets) == 1:
             param_results = None
             best_param_ind = 0
             param_selected = param_sets[best_param_ind]
-            logger.info(f"nx={nx} => Using the only parameter set: {param_selected}")
+            logger.info(
+                f"nx_values={nx_values} => Using the only parameter set: {param_selected}"
+            )
+        else:
+            raise ValueError(
+                f"No valid hyperparameter combinations found for nx_values={nx_values}"
+            )
         return param_selected, param_sets, param_results, best_param_ind
 
     def getLSSM(self):
