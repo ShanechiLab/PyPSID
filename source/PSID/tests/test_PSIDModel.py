@@ -471,6 +471,122 @@ class TestPSID(unittest.TestCase):
         self.assertEqual(m2.model.state_dim, 6)
         self.assertGreater(np.mean(evalPrediction(z2[5000:], zp2, "R2")), 0.4)
 
+    def test_evalSysId_passes_UTest_and_computes_decoding_metrics(self):
+        """Verifies evalSysId forwards UTest and populates ordinary & multi-step decoding metrics."""
+        from PSID.LSSM import LSSM
+        from PSID.MatHelper import loadmat
+
+        np.random.seed(123)
+        example_dir = os.path.join(os.path.dirname(__file__), "..", "example")
+        data = loadmat(os.path.join(example_dir, "sample_model_IPSID.mat"))
+        N = 4000
+        u, _ = LSSM(params=data["uSys"]).generateRealization(N)
+        trueSys = LSSM(params=data["trueSys"])
+        trueSys.Dz = trueSys.dz
+        y, x = trueSys.generateRealization(N, u=u)
+        z = (trueSys.Cz @ x.T).T + (trueSys.Dz @ u.T).T
+
+        m = PSIDModel(nx=6, n1=2, i=10)
+        m.fit(y[:2000], z[:2000], U=u[:2000])
+
+        perf_with_u, zp_with_u, _, _ = evalSysId(
+            m, YTest=y[2000:], ZTest=z[2000:], UTest=u[2000:]
+        )
+        perf_no_u, zp_no_u, _, _ = evalSysId(m, YTest=y[2000:], ZTest=z[2000:])
+
+        self.assertIn("meanR2", perf_with_u)
+        self.assertIn("meanyR2", perf_with_u)
+        expected_r2 = float(np.mean(evalPrediction(z[2000:], zp_with_u, "R2")))
+        self.assertAlmostEqual(perf_with_u["meanR2"], expected_r2, places=6)
+        self.assertGreater(perf_with_u["meanR2"], perf_no_u["meanR2"] + 0.05)
+
+        # Multi-step evalSysId
+        m_ms = PSIDModel(nx=4, n1=2, i=5, steps_ahead=[1, 3])
+        m_ms.fit(y[:2000], z[:2000])
+        perf_ms, zp_ms, yp_ms, xp_ms = evalSysId(m_ms, YTest=y[2000:], ZTest=z[2000:])
+        self.assertEqual(len(zp_ms), 2)
+        self.assertIn("meanR2", perf_ms)
+        self.assertIn("meanR2_3step", perf_ms)
+
+    def test_trial_boundaries_preserved_in_gain_fitting(self):
+        """Verifies updateFilteringParam builds Hankel windows per trial without crossing boundaries."""
+        from unittest.mock import patch
+
+        psid_model_mod = sys.modules["PSID.PSIDModel"]
+
+        np.random.seed(7)
+        sys_settings = getSysSettingsFromSysCode("nyR4_4_nzR3_3_NxR3_3_N1R2_2")
+        s, _, _ = generateRandomLinearModel(sys_settings)
+        trial_lens = [300, 350, 400]
+        y_trials, z_trials = [], []
+        for n_t in trial_lens:
+            yt, xt = s.generateRealizationWithKF(n_t)
+            zt = (s.Cz @ xt.T).T
+            y_trials.append(yt)
+            z_trials.append(zt)
+
+        recorded_rows = []
+        orig_rrr = psid_model_mod.ReducedRankRegressor
+
+        def spy_rrr(X, Y, rank, *args, **kwargs):
+            recorded_rows.append((X.shape[0], Y.shape[0]))
+            return orig_rrr(X, Y, rank, *args, **kwargs)
+
+        m = PSIDModel(nx=3, n1=2, i=4, default_inference="smoothing")
+        with patch.object(psid_model_mod, "ReducedRankRegressor", side_effect=spy_rrr):
+            m.fit(y_trials, z_trials)
+
+        expected_rows = sum(n_t - (2 * 3 - 1) for n_t in trial_lens)
+        # Called twice: once for forward gain, once for backward gain
+        self.assertEqual(len(recorded_rows), 2)
+        for x_rows, y_rows in recorded_rows:
+            self.assertEqual(x_rows, expected_rows)
+            self.assertEqual(y_rows, expected_rows)
+
+    def test_wrapper_nx_tuning_and_steps_ahead(self):
+        """Verifies omitting nx, specifying nx_values, and steps_ahead=[1, 3] on PSIDModel."""
+        np.random.seed(11)
+        sys_settings = getSysSettingsFromSysCode("nyR4_4_nzR2_2_NxR3_3_N1R2_2")
+        s, _, _ = generateRandomLinearModel(sys_settings)
+        y, x = s.generateRealizationWithKF(600)
+        z = (s.Cz @ x.T).T
+
+        # 1) Omitting nx tunes nx without crashing
+        m_auto = PSIDModel(
+            n1=1,
+            iY=3,
+            iZ=3,
+            hyper_param_settings={"folds": 2, "min_cpu_for_parallel": 999},
+        )
+        m_auto.fit(y, z)
+        self.assertIsNotNone(m_auto.nx)
+        self.assertGreaterEqual(m_auto.nx, 1)
+
+        # 2) nx_values=[2, 3] evaluates both 2 and 3
+        m_grid = PSIDModel(
+            n1=1,
+            iY=3,
+            iZ=3,
+            hyper_param_settings={
+                "nx_values": [2, 3],
+                "folds": 2,
+                "min_cpu_for_parallel": 999,
+            },
+        )
+        m_grid.fit(y, z)
+        evaluated_nx = {p["nx"] for p in m_grid.param_sets}
+        self.assertEqual(evaluated_nx, {2, 3})
+
+        # 3) steps_ahead=[1, 3] returns both horizons matching underlying LSSM
+        m_steps = PSIDModel(nx=3, n1=2, i=4, steps_ahead=[1, 3])
+        m_steps.fit(y[:400], z[:400])
+        outs = m_steps.predict(y[400:])
+        self.assertEqual(len(outs), 6)
+        lssm_outs = m_steps.model.predict(y[400:])
+        self.assertEqual(len(lssm_outs), 6)
+        for a, b in zip(outs, lssm_outs):
+            np.testing.assert_allclose(a, b)
+
 
 if __name__ == "__main__":
     unittest.main()

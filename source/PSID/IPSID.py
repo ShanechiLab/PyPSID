@@ -842,6 +842,7 @@ def IPSID(
     s.YPrepModel = YPrepModel
     s.ZPrepModel = ZPrepModel
     s.UPrepModel = UPrepModel
+    s.zDims = np.arange(1, 1 + min([n1, nx])) if nz > 0 else np.array([], dtype=int)
 
     if not return_WS:
         return s
