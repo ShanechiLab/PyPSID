@@ -185,19 +185,38 @@ def updateFilteringParam(model, YRes, ZRes, iZ, *args, **kwargs):
     """
     # fltCzKf = PSID.projOrth((Z - Zp).T, (Y - Yp).T)[1] # => does not enforce correct rank for CzKf
     nx = model.state_dim
-    ny = YRes.shape[-1]
-    nz = ZRes.shape[-1] if ZRes is not None else 0
+    is_trial_list = isinstance(YRes, (list, tuple))
+    if is_trial_list:
+        ny = YRes[0].shape[-1] if len(YRes) > 0 else 0
+        nz = (
+            ZRes[0].shape[-1]
+            if ZRes is not None and len(ZRes) > 0 and ZRes[0] is not None
+            else 0
+        )
+    else:
+        ny = YRes.shape[-1]
+        nz = ZRes.shape[-1] if ZRes is not None else 0
     if nz > 0:
-        # Form a Hankel matrix from ZRes
+        # Form a Hankel matrix from ZRes (respecting trial boundaries)
         rank = np.min([nx, ny, nz * iZ])
-        # ZResTmp = 1.1+np.arange(20, dtype=ZRes.dtype)[:, np.newaxis] + 0.1*np.arange(2, dtype=ZRes.dtype)[np.newaxis, :]
-        # YResTmp = 1.1+np.arange(20, dtype=ZRes.dtype)[:, np.newaxis] + 0.1*np.arange(2, dtype=ZRes.dtype)[np.newaxis, :]
-        ZHank = blkhankskip(ZRes, iZ, time_first=True).T
-        # if iZ == 1:  # Test
-        #     np.testing.assert_array_equal(ZHank, ZRes)
-        YHank = YRes[
-            : ZHank.shape[0], :
-        ]  # blkhankskip(YRes,  1, j=ZHank.shape[0], time_first=True).T
+        if is_trial_list:
+            z_hanks, y_hanks = [], []
+            for y_trial, z_trial in zip(YRes, ZRes):
+                if z_trial.shape[0] < 2 * iZ:
+                    continue
+                z_h = blkhankskip(z_trial, iZ, time_first=True).T
+                y_h = y_trial[: z_h.shape[0], :]
+                z_hanks.append(z_h)
+                y_hanks.append(y_h)
+            if len(z_hanks) == 0:
+                raise ValueError(
+                    f"No trial is long enough (length >= {iZ}) to fit filtering gain."
+                )
+            ZHank = np.concatenate(z_hanks, axis=0)
+            YHank = np.concatenate(y_hanks, axis=0)
+        else:
+            ZHank = blkhankskip(ZRes, iZ, time_first=True).T
+            YHank = YRes[: ZHank.shape[0], :]
         RRR = ReducedRankRegressor(YHank, ZHank, rank)
         fltGzKf = np.array(RRR.W @ RRR.A)
         # Test:
@@ -352,7 +371,12 @@ class PSIDModel:
             updateKfKv = False  # By default, do not attempt to update Kf and Kv steady state Kalman gains of the learned model
         self.updateKfKv = updateKfKv
         self.zShift = zShift
-        self.steps_ahead = steps_ahead
+        if steps_ahead is not None:
+            self.steps_ahead = (
+                [steps_ahead] if isinstance(steps_ahead, int) else list(steps_ahead)
+            )
+        else:
+            self.steps_ahead = None
         self.n3 = n3
         self.info = {}
 
@@ -481,8 +505,8 @@ class PSIDModel:
             Zp, Yp, Xp = model.predict(YTF, U=UTF)
             fltGzKf = updateFilteringParam(
                 model,
-                catIf(subtractIf(YTF, Yp), axis=0),
-                catIf(subtractIf(ZTF, Zp), axis=0),
+                subtractIf(YTF, Yp),
+                subtractIf(ZTF, Zp),
                 iZ=self.nx,
                 updateKfKv=self.updateKfKv,
             )
@@ -537,8 +561,8 @@ class PSIDModel:
             ZpBW, YpBW, XpBW = modelBW.predict(YBW, U=UBW)
             fltGzKfBW = updateFilteringParam(
                 modelBW,
-                catIf(subtractIf(YBW, YpBW), axis=0),
-                catIf(subtractIf(ZBW, ZpBW), axis=0),
+                subtractIf(YBW, YpBW),
+                subtractIf(ZBW, ZpBW),
                 iZ=self.nx,
                 updateKfKv=self.updateKfKv,
             )
@@ -571,6 +595,8 @@ class PSIDModel:
 
         toc = time.perf_counter()
         idTime = toc - tic
+        if self.steps_ahead is not None:
+            model.steps_ahead = self.steps_ahead
         self.model = model
         self.fltCzKf = fltCzKf
         self.fltGzKf = fltGzKf
@@ -626,8 +652,18 @@ class PSIDModel:
             and self.hyper_param_settings["nx_values"] is not None
         ):
             nx_values = self.hyper_param_settings["nx_values"]
-        else:
+        elif self.nx is not None:
             nx_values = [self.nx]
+        else:
+            min_nx = max(1, int(self.n1)) if self.n1 is not None else 1
+            max_nx = max(min_nx, min(16, ny * self.hyper_param_settings["max_horizon"]))
+            nx_values = [
+                int(v)
+                for v in np.unique(
+                    np.concatenate(([min_nx], [1, 2, 4, 8, 16]))
+                )
+                if min_nx <= v <= max_nx
+            ]
 
         if (
             "n1_values" in self.hyper_param_settings
@@ -690,6 +726,7 @@ class PSIDModel:
 
         inference_options = [self.default_inference]
         # inference_options = ['smoothing', 'filtering']
+        param_sets = []
         for nx_ind, nx in enumerate(nx_values):
             if n1_values is not None:
                 n1_vals = [n1 for n1 in n1_values if n1 <= nx]
@@ -697,7 +734,6 @@ class PSIDModel:
                 n1_vals = np.unique(
                     np.round(10 ** np.linspace(0, np.log10(nx), 10))
                 ).astype(int)
-            param_sets = []
             for n1 in n1_vals:
                 for iY in iY_values:
                     for iZ in iZ_values:
@@ -733,7 +769,7 @@ class PSIDModel:
                     "U": U,
                     "n3": self.n3,
                     "iCV_folds": iCV_folds,
-                    "nx": nx,
+                    "nx": param["nx"],
                     "n1": param["n1"],
                     "i": param["i"],
                     "default_inference": param["default_inference"],
@@ -851,15 +887,21 @@ class PSIDModel:
                     outs = [outs[oi] + [o] for oi, o in enumerate(trialOuts)]
             return tuple(outs)
         return_state_cov = not self.bw_on_residual and not steady_state
-        outs = self.model.predict(Y, U=U, return_state_cov=return_state_cov, **kwargs)
         if hasattr(self, "steps_ahead") and self.steps_ahead is not None:
-            steps_ahead = self.steps_ahead
+            steps_ahead = (
+                [self.steps_ahead]
+                if isinstance(self.steps_ahead, int)
+                else list(self.steps_ahead)
+            )
+            self.model.steps_ahead = steps_ahead
         else:
             steps_ahead = [1]
+        outs = self.model.predict(Y, U=U, return_state_cov=return_state_cov, **kwargs)
         if outs[0] is not None and self.zShift is not None:
-            Zf = np.roll(outs[0], -self.zShift, axis=0)
             outs = list(outs)
-            outs[0] = Zf
+            for saInd in range(len(steps_ahead)):
+                if outs[saInd] is not None:
+                    outs[saInd] = np.roll(outs[saInd], -self.zShift, axis=0)
             outs = tuple(outs)
         if self.default_inference in ["smoothing"] and (
             U is not None or getattr(self, "_has_external_input", False)
