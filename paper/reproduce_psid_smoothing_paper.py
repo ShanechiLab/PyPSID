@@ -42,6 +42,7 @@ from PSID.sim_tools import (  # noqa: E402
 )
 
 PAPER_URL = "https://openreview.net/pdf?id=vFZhylvjKq"
+ARXIV_URL = "https://arxiv.org/abs/2612.10526"
 
 # System distribution specification from the smoothing PSID paper:
 # ny in [5, 10], nz in [5, 10], nx in [1, 10], n1 in [1, 10], ne in [1, 10],
@@ -611,7 +612,8 @@ def _save_markdown_tables(results, summary, output_dir):
         ),
         "",
         (
-            f"This table is equivalent to Table 4 in [the paper]({PAPER_URL}), "
+            f"This table is equivalent to Table 4 in [the paper]({PAPER_URL}) "
+            f"([latest version on arXiv]({ARXIV_URL})), "
             "using the same row ordering and model descriptions."
         ),
         "",

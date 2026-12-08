@@ -12,7 +12,7 @@
 
 ## Ablation Results for Decoding $R^2$ (Table 4, $N_{\text{train}} = 1,000,000$, mean +/- SEM)
 
-This table is equivalent to Table 4 in [the paper](https://openreview.net/pdf?id=vFZhylvjKq), using the same row ordering and model descriptions.
+This table is equivalent to Table 4 in [the paper](https://openreview.net/pdf?id=vFZhylvjKq) ([latest version on arXiv](https://arxiv.org/abs/2612.10526)), using the same row ordering and model descriptions.
 
 | Setting | Model | Mean decoding R^2 | SEM |
 | --- | --- | ---: | ---: |

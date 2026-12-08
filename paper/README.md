@@ -1,6 +1,6 @@
 # Paper Simulation & Key-Result Reproduction
 
-This directory contains standalone scripts to reproduce the key PSID simulation results from the NeurIPS 2026 PSID/DPAD smoothing paper ([OpenReview PDF](https://openreview.net/pdf?id=vFZhylvjKq)) without bundling paper-specific scripts or output artifacts into the `PSID` PyPI package (`source/PSID/`).
+This directory contains standalone scripts to reproduce the key PSID simulation results from the NeurIPS 2026 PSID/DPAD smoothing paper ([OpenReview PDF](https://openreview.net/pdf?id=vFZhylvjKq); [latest version on arXiv](https://arxiv.org/abs/2612.10526)) without bundling paper-specific scripts or output artifacts into the `PSID` PyPI package (`source/PSID/`).
 
 ## Quick check (~10–20 seconds)
 

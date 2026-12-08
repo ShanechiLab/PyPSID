@@ -50,6 +50,8 @@ For the derivation of PSID with filtering and smoothing and simulation/neural da
 
 Omid G. Sani*, Mohammad Hosseini*, Trisha Jha*, Maryam M. Shanechi. *Preferential dynamic modeling with forward-backward smoothing*. NeurIPS (2026). https://openreview.net/pdf?id=vFZhylvjKq
 
+Latest version on arXiv: https://arxiv.org/abs/2612.10526
+
 Reproduction scripts for the key simulation results are in [paper/](https://github.com/ShanechiLab/PyPSID/blob/main/paper/README.md).
 
 
